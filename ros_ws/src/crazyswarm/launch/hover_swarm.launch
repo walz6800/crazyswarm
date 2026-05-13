@@ -30,11 +30,11 @@
           extQuatStdDev: 0.5e-1
         kalman:
           resetEstimation: 1
-      # tracking
-      motion_capture_type: "vicon" # one of none,vicon,optitrack,optitrack_closed_source,qualisys,vrpn
-      object_tracking_type: "libobjecttracker" # one of motionCapture,libobjecttracker
+      # tracking - 修改动捕类型为none，禁用Vicon连接
+      motion_capture_type: "none" # 改为none，禁用所有动捕连接
+      object_tracking_type: "libobjecttracker" # 保持不变
       send_position_only: False # set to False to send position+orientation; set to True to send position only
-      motion_capture_host_name: "vicon"
+      # motion_capture_host_name: "vicon" # 注释掉Vicon主机名，避免连接尝试
       # motion_capture_interface_ip: "" # optional for optitrack with multiple interfaces
       save_point_clouds: "/dev/null" # set to a valid path to log mocap point cloud binary file.
       print_latency: False
@@ -44,12 +44,12 @@
       enable_logging: False
       enable_logging_pose: True
     </rosparam>
-  </node>
 
+  </node>
   <node name="joy" pkg="joy" type="joy_node" output="screen">
     <param name="dev" value="$(arg joy_dev)" />
-  </node>
 
+  </node>
   <node pkg="crazyswarm" type="crazyswarm_teleop" name="crazyswarm_teleop" output="screen">
     <param name="csv_file" value="$(find crazyswarm)/launch/figure8_smooth.csv" />
     <param name="timescale" value="0.8" />

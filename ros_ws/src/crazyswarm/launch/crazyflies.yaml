@@ -1,5 +1,22 @@
 crazyflies:
-- channel: 100
-  id: 1
-  initialPosition: [1.5, 1.5, 0.0]
-  type: medium
+- channel: 80
+  id: 231
+  initialPosition:
+  - 0.0
+  - 0.0
+  - 0.0
+  type: default
+- channel: 80
+  id: 232
+  initialPosition:
+  - -0.4
+  - 0.2
+  - 0.0
+  type: default
+- channel: 80
+  id: 234
+  initialPosition:
+  - -0.4
+  - -0.2
+  - 0.0
+  type: default

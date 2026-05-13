@@ -45,7 +45,7 @@ if __name__ == '__main__':
 	def read_by_id(path):
 		by_id = {}
 		with open(path, 'r') as ymlfile:
-			root = yaml.load(ymlfile)
+			root = yaml.load(ymlfile, Loader=yaml.SafeLoader)
 			for node in root["crazyflies"]:
 				id = int(node["id"])
 				by_id[id] = node
@@ -63,41 +63,49 @@ if __name__ == '__main__':
 	allCrazyflies = read_by_id(os.path.join(args.configpath, "allCrazyflies.yaml"))
 	enabled = read_by_id(os.path.join(args.configpath, "crazyflies.yaml")).keys()
 	with open(os.path.join(args.configpath, "crazyflieTypes.yaml"), 'r') as ymlfile:
-		data = yaml.load(ymlfile)
+		data = yaml.load(ymlfile, Loader=yaml.SafeLoader)
 		cfTypes = data["crazyflieTypes"]
 
-	# compute absolute pixel coordinates from the initial positions
+	# ====================== 优化点 1：拉大飞机间隔 ======================
+	# 原 120 → 现 240，间距扩大一倍
 	positions = [node["initialPosition"] for node in allCrazyflies.values()]
 	DOWN_DIR = [-1, 0]
 	RIGHT_DIR = [0, -1]
 	def dot(a, b):
 		return a[0] * b[0] + a[1] * b[1]
-	pixel_x = [120 * dot(pos, RIGHT_DIR) for pos in positions]
-	pixel_y = [120 * dot(pos, DOWN_DIR) for pos in positions]
+	SPACER = 320  # 飞机间隔：数值越大越远
+	pixel_x = [SPACER * dot(pos, RIGHT_DIR) for pos in positions]
+	pixel_y = [SPACER * dot(pos, DOWN_DIR) for pos in positions]
 	xmin, ymin = min(pixel_x), min(pixel_y)
 	xmax, ymax = max(pixel_x), max(pixel_y)
 
 	# construct the main window
 	top = Tkinter.Tk()
-	top.title('Crazyflie Chooser')
+	top.title('Crazyflie Chooser - Optimized')
 
-	# construct the frame containing the absolute-positioned checkboxes
-	width = xmax - xmin + 50 # account for checkbox + text width
-	height = ymax - ymin + 50 # account for checkbox + text height
+	# ====================== 优化点 2：窗口自适应 + 更大 ======================
+	# 加大边距，窗口自动更宽敞
+	WINDOW_PADDING = 80
+	width = xmax - xmin + WINDOW_PADDING
+	height = ymax - ymin + WINDOW_PADDING
 	frame = Tkinter.Frame(top, width=width, height=height)
+
+	# 设置窗口最小尺寸，防止缩太小
+	top.minsize(width=640, height=320)
 
 	class CFWidget(Tkinter.Frame):
 		def __init__(self, parent, name):
 			Tkinter.Frame.__init__(self, parent)
 			self.checked = Tkinter.BooleanVar()
+			# 加大勾选框大小，更易点击
 			checkbox = Tkinter.Checkbutton(self, variable=self.checked, command=save,
-				padx=0, pady=0)
+				padx=2, pady=2)
 			checkbox.grid(row=0, column=0, sticky='E')
-			nameLabel = Tkinter.Label(self, text=name, padx=0, pady=0)
+			nameLabel = Tkinter.Label(self, text=name, padx=2, pady=2, font=("Arial", 10))
 			nameLabel.grid(row=0, column=1, sticky='W')
-			self.batteryLabel = Tkinter.Label(self, text="", fg="#999999", padx=0, pady=0)
+			self.batteryLabel = Tkinter.Label(self, text="", fg="#999999", padx=2, pady=1)
 			self.batteryLabel.grid(row=1, column=0, columnspan=2, sticky='E')
-			self.versionLabel = Tkinter.Label(self, text="", fg="#999999", padx=0, pady=0)
+			self.versionLabel = Tkinter.Label(self, text="", fg="#999999", padx=2, pady=1)
 			self.versionLabel.grid(row=2, column=0, columnspan=2, sticky='E')
 
 	# construct all the checkboxes
@@ -108,7 +116,7 @@ if __name__ == '__main__':
 		w.checked.set(id in enabled)
 		widgets[id] = w
 
-	# dragging functionality - TODO alt-drag to deselect
+	# dragging functionality
 	drag_start = None
 	drag_startstate = None
 
@@ -135,7 +143,6 @@ if __name__ == '__main__':
 			y1 = y0 + widget.winfo_height()
 			return not (x0 > dragx1 or x1 < dragx0 or y0 > dragy1 or y1 < dragy0)
 
-		# depending on interation over dicts being consistent
 		for initial, cf in zip(drag_startstate, widgets.values()):
 			if dragcontains(cf):
 				cf.checked.set(select)
@@ -161,7 +168,7 @@ if __name__ == '__main__':
 		save()
 
 	def mkbutton(parent, name, command):
-		button = Tkinter.Button(parent, text=name, command=command)
+		button = Tkinter.Button(parent, text=name, command=command, padx=5, pady=3)
 		button.pack(side='left')
 
 	buttons = Tkinter.Frame(top)
@@ -219,7 +226,7 @@ if __name__ == '__main__':
 				else:
 					voltage = subprocess.check_output(["rosrun crazyflie_tools battery --uri " + uri + " --external 1"], shell=True)
 			except subprocess.CalledProcessError:
-				voltage = None  # CF not available
+				voltage = None
 
 			color = '#000000'
 			if voltage is not None:
@@ -234,59 +241,22 @@ if __name__ == '__main__':
 
 			widgets[crazyflie["id"]].batteryLabel.config(foreground=color, text=widgetText)
 
-	# def checkVersion():
-	# 	for id, w in widgets.items():
-	# 		w.versionLabel.config(foreground='#999999')
-	# 	proc = subprocess.Popen(
-	# 		['python3', SCRIPTDIR + 'version.py'], stdout=subprocess.PIPE)
-	# 	versions = dict()
-	# 	versionsCount = dict()
-	# 	versionForMost = None
-	# 	versionForMostCount = 0
-	# 	for line in iter(proc.stdout.readline, ''):
-	# 		print(line)
-	# 		match = re.search("(\d+): ([0-9a-fA-F]+),(\d),([0-9a-fA-F]+)", line)
-	# 		if match:
-	# 			addr = int(match.group(1))
-	# 			v1 = match.group(2)
-	# 			modified = int(match.group(3)) == 1
-	# 			v2 = match.group(4)
-	# 			v = (v1,v2)
-	# 			versions[addr] = v
-	# 			if v in versionsCount:
-	# 				versionsCount[v] += 1
-	# 			else:
-	# 				versionsCount[v] = 1
-	# 			if versionsCount[v] > versionForMostCount:
-	# 				versionForMostCount = versionsCount[v]
-	# 				versionForMost = v
-	# 	for addr, v in versions.items():
-	# 		color = '#000000'
-	# 		if v != versionForMost:
-	# 			color = '#FF0000'
-	# 		widgets[addr].versionLabel.config(foreground=color, text=str(v[0])[0:3] + "," + str(v[1])[0:3])
-
 	scriptButtons = Tkinter.Frame(top)
 	mkbutton(scriptButtons, "battery", checkBattery)
-	# currently not supported
-	# mkbutton(scriptButtons, "version", checkVersion)
 	mkbutton(scriptButtons, "sysOff", sysOff)
 	mkbutton(scriptButtons, "reboot", reboot)
 	mkbutton(scriptButtons, "flash (STM)", flashSTM)
 	mkbutton(scriptButtons, "flash (NRF)", flashNRF)
 
-	# start background threads
+	# background thread
 	def checkBatteryLoop():
 		while True:
-			# rely on GIL
 			checkBattery()
-			time.sleep(10.0) # seconds
-	# checkBatteryThread = threading.Thread(target=checkBatteryLoop)
-	# checkBatteryThread.daemon = True # so it exits when the main thread exit
-	# checkBatteryThread.start()
+			time.sleep(10.0)
 
-	# place the widgets in the window and start
-	buttons.pack()
-	frame.pack(padx=10, pady=10)
-	scriptButtons.pack()
+	# buttons layout
+	buttons.pack(pady=5)
+	frame.pack(padx=20, pady=20, fill=Tkinter.BOTH, expand=True)  # 自适应填充
+	scriptButtons.pack(pady=5)
+
 	top.mainloop()
